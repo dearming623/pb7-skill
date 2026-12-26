@@ -1,0 +1,6 @@
+*.tmp
+
+# 只留在本地、不公开：各工程填好的说明和验收工具
+project-template/PB7-NOTES.*.md
+!project-template/PB7-NOTES.template.md
+acceptance/
