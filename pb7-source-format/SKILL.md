@@ -22,12 +22,19 @@ description: PowerBuilder 7 源码文件（.sra .srw .srd .sru .srm .srf .srs .s
 PowerShell 每次调用都要先取 CLI 路径（Shell 状态不保留；桌面应用重启前进程里可能还没有这个环境变量）：
 
 ```powershell
-$cli = @($env:PBLBRIDGE_CLI, [Environment]::GetEnvironmentVariable('PBLBRIDGE_CLI', 'User')) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+$cli = @($env:PBLBRIDGE_CLI, [Environment]::GetEnvironmentVariable('PBLBRIDGE_CLI', 'User')) + @(Get-ChildItem "$env:USERPROFILE\.pblbridge\cli\*\pblbridge-cli.exe" -ErrorAction SilentlyContinue | Sort-Object { try { [version]$_.Directory.Name } catch { [version]'0.0' } } -Descending | ForEach-Object FullName) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 ```
 
-本次会话第一次用 CLI 时先确认 `$cli` 不为空：为空说明 `PBLBRIDGE_CLI` 没设置，或指向的文件不存在（例如还是改名前的 `PblBridge.Cli.exe`），
-停下来请用户把它设为 `pblbridge-cli.exe` 的完整路径，不要自己改环境变量。不为空时再检查版本：`& $cli version --json --quiet`，要求 `version` ≥ 1.0.2。
-报“未知命令：version”（退出码 2）说明是 0.1.x。版本不够时停下来，请用户更新并重新编译 pblbridge-cli。
+本次会话第一次用 CLI 时先检查（不要自己改环境变量）。`$cli` 依次取进程和用户级的 `PBLBRIDGE_CLI`，
+再取已下载到 `%USERPROFILE%\.pblbridge\cli\<版本>\` 的发布版（版本最高的）：
+- `$cli` 为空：没有设置 `PBLBRIDGE_CLI`，也还没下载过发布版。先查询最新发布版：
+  `powershell -ExecutionPolicy Bypass -File <skills 目录>\pb7-source-format\scripts\install-cli.ps1 -Info`
+  （`<skills 目录>` 是本 skill 目录的上一级）。把版本、文件名、大小、来源（GitHub dearming623/PblBridge 的发布页）
+  和安装目录告诉用户，**用户同意后**去掉 `-Info` 再运行一次完成安装（下载、核对 SHA256、解压），然后重新取 `$cli`。
+  用户不同意时停下来，请用户自己把 `PBLBRIDGE_CLI` 设为 `pblbridge-cli.exe` 的完整路径。
+- `$cli` 不为空：检查版本 `& $cli version --json --quiet`，要求 `version` ≥ 1.0.2（报“未知命令：version”、退出码 2 说明是 0.1.x）。
+  版本不够时停下来：`$cli` 来自 `PBLBRIDGE_CLI` 的，告诉用户这个环境变量指向旧版本，请用户更新或删除它；
+  来自 `.pblbridge\cli` 的，按上一条征得同意后安装最新版。
 
 工程目录（含 `pblbridge.json` 的目录）中有 `PB7-NOTES.md` 时先读它：本工程的代码页、含中文的文件、
 是否混有其他代码页的字节，以及写入中文的规则都写在那里。
